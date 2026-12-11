@@ -32,7 +32,7 @@ jobs:
       - name: Executar testes
         run: npm test
 
-  # FASE 2: Entrega Contínua (CD)
+  # FASE 2: Entrega Contínua (CD - Registry)
   build-and-push-docker:
     name: CD - Build e Push da Imagem Docker
     runs-on: ubuntu-latest
@@ -70,3 +70,23 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
+  # FASE 2: Deploy Automático na AWS EC2
+  deploy-aws:
+    name: CD - Deploy na AWS EC2
+    runs-on: ubuntu-latest
+    needs: build-and-push-docker
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+    steps:
+      - name: Conectar via SSH e subir container na EC2
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ${{ secrets.EC2_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          script: |
+            docker pull ghcr.io/danielepaz404/pucrs-devops:latest
+            docker stop pucrs-devops-app || true
+            docker rm pucrs-devops-app || true
+            docker run -d --name pucrs-devops-app --restart unless-stopped -p 3000:3000 ghcr.io/danielepaz404/pucrs-devops:latest
